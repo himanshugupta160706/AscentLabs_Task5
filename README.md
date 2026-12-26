@@ -95,9 +95,6 @@ java Main
 5. Open `report.txt` to view the generated report.
 
 ## Internship Details
-
 **Organization:** Ascent Labs
-
 **Program:** Java Programming Internship
-
 **Task:** Task 5 – Student Report Card Generator
