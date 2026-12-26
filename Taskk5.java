@@ -5,177 +5,197 @@ import java.nio.file.*;
 import java.util.*;
 
 class Student {
+    private final String name;
+    private final double marks, maxMarks, percentage;
 
-    String name, grade;
-    double marks, max, percentage;
-
-    Student(String name, double marks, double max) {
+    Student(String name, double marks, double maxMarks) {
         this.name = name;
         this.marks = marks;
-        this.max = max;
-        this.percentage = (marks / max) * 100;
+        this.maxMarks = maxMarks;
+        this.percentage = (marks / maxMarks) * 100;
+    }
 
-        grade = percentage >= 90 ? "A+"
-                : percentage >= 80 ? "A"
-                        : percentage >= 70 ? "B"
-                                : percentage >= 60 ? "C"
-                                        : percentage >= 50 ? "D" : "F";
+    String getName() {
+        return name;
+    }
+
+    double getMarks() {
+        return marks;
+    }
+
+    double getMaxMarks() {
+        return maxMarks;
+    }
+
+    double getPercentage() {
+        return percentage;
+    }
+
+    String getGrade() {
+        if (percentage >= 90)
+            return "A+";
+        if (percentage >= 80)
+            return "A";
+        if (percentage >= 70)
+            return "B";
+        if (percentage >= 60)
+            return "C";
+        if (percentage >= 50)
+            return "D";
+        return "F";
     }
 }
 
 public class Taskk5 {
+    private static Student parseStudent(String line) {
+        String[] data = line.split(",", -1);
 
-    public static void main(String[] args) {
+        if (data.length != 3)
+            throw new IllegalArgumentException("Use: Name,Marks,MaxMarks");
 
-        Path input = Path.of("students.txt");
-        Path output = Path.of("report.txt");
+        String name = data[0].trim();
 
-        List<Student> students = new ArrayList<>();
+        if (name.isEmpty())
+            throw new IllegalArgumentException("Student name is missing.");
 
-        Map<String, Integer> gradeCount = new LinkedHashMap<>();
+        double marks, maxMarks;
 
-        for (String g : List.of("A+", "A", "B", "C", "D", "F")) {
-            gradeCount.put(g, 0);
+        try {
+            marks = Double.parseDouble(data[1].trim());
+            maxMarks = Double.parseDouble(data[2].trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Marks must be numbers.");
         }
 
-        int row = 0, passed = 0, failed = 0;
-        double totalPercentage = 0;
-        Student topper = null;
+        if (!Double.isFinite(marks) || !Double.isFinite(maxMarks))
+            throw new IllegalArgumentException("Invalid marks.");
 
-        try (BufferedReader r = Files.newBufferedReader(input); BufferedWriter w = Files.newBufferedWriter(output)) {
+        if (maxMarks <= 0 || marks < 0 || marks > maxMarks)
+            throw new IllegalArgumentException("Marks are outside the valid range.");
 
+        return new Student(name, marks, maxMarks);
+    }
+
+    private static List<Student> readStudents(Path file, List<String> errors) throws IOException {
+        List<Student> students = new ArrayList<>();
+
+        try (BufferedReader reader = Files.newBufferedReader(file)) {
             String line;
+            int lineNumber = 0;
 
-            while ((line = r.readLine()) != null) {
+            while ((line = reader.readLine()) != null) {
+                lineNumber++;
 
-                row++;
-
-                if (line.isBlank()) {
+                if (line.isBlank())
                     continue;
-                }
-
-                String[] p = line.split(",");
-
-                if (p.length != 3) {
-                    w.write("Line " + row + ": Invalid format");
-                    w.newLine();
-                    continue;
-                }
 
                 try {
-                    String name = p[0].trim();
-                    double marks = Double.parseDouble(p[1].trim());
-                    double max = Double.parseDouble(p[2].trim());
-
-                    if (name.isEmpty() || max <= 0
-                            || marks < 0 || marks > max) {
-                        throw new IllegalArgumentException();
-                    }
-
-                    Student s = new Student(name, marks, max);
-
-                    students.add(s);
-
-                    totalPercentage += s.percentage;
-
-                    gradeCount.put(s.grade,
-                            gradeCount.get(s.grade) + 1);
-
-                    if (s.percentage >= 50) {
-                        passed++;
-                    } else {
-                        failed++;
-                    }
-
-                    if (topper == null
-                            || s.percentage > topper.percentage) {
-                        topper = s;
-                    }
-
-                } catch (RuntimeException ex) {
-                    w.write("Line " + row + ": Invalid student data");
-                    w.newLine();
+                    students.add(parseStudent(line));
+                } catch (IllegalArgumentException e) {
+                    errors.add("Line " + lineNumber + ": " + e.getMessage());
                 }
             }
+        }
+        return students;
+    }
 
-            w.newLine();
-            w.write("                    STUDENT REPORT CARD");
-            w.newLine();
+    private static void generateReport(List<Student> students, List<String> errors, Path output) throws IOException {
+        List<Student> ranked = new ArrayList<>(students);
+        ranked.sort((a, b) -> Double.compare(b.getPercentage(), a.getPercentage()));
 
-            w.write(String.format(
-                    "%-20s %-12s %-12s %-12s %-8s",
+        Map<String, Integer> grades = new LinkedHashMap<>();
+        for (String grade : List.of("A+", "A", "B", "C", "D", "F"))
+            grades.put(grade, 0);
+
+        double total = 0;
+        int passed = 0;
+
+        try (BufferedWriter writer = Files.newBufferedWriter(output)) {
+            writer.write("              STUDENT REPORT");
+            writer.newLine();
+            writer.write("--------------------------------------------------------------");
+            writer.newLine();
+            writer.write(String.format("%-20s %-12s %-12s %-12s %-8s",
                     "NAME", "MARKS", "MAX MARKS", "PERCENTAGE", "GRADE"));
+            writer.newLine();
+            writer.write("--------------------------------------------------------------");
+            writer.newLine();
 
-            w.newLine();
+            for (Student s : ranked) {
+                writer.write(String.format(Locale.US, "%-20s %-12.2f %-12.2f %-11.2f%% %-8s",
+                        s.getName(), s.getMarks(), s.getMaxMarks(), s.getPercentage(), s.getGrade()));
+                writer.newLine();
 
-            w.write("-------------------------------------------------------------------");
-            w.newLine();
+                total += s.getPercentage();
+                grades.put(s.getGrade(), grades.get(s.getGrade()) + 1);
 
-            for (Student s : students) {
-
-                w.write(String.format(
-                        "%-20s %-12.2f %-12.2f %-11.2f%% %-8s",
-                        s.name, s.marks, s.max,
-                        s.percentage, s.grade));
-
-                w.newLine();
+                if (s.getPercentage() >= 50)
+                    passed++;
             }
-            w.newLine();
 
-            w.write("\n         CLASS SUMMARY");
-            w.newLine();
-
-            w.write("Total Students : " + students.size());
-            w.newLine();
+            writer.newLine();
+            writer.write("--------------- CLASS SUMMARY ---------------");
+            writer.newLine();
+            writer.write("Total Students : " + students.size());
+            writer.newLine();
 
             if (!students.isEmpty()) {
-
-                w.write(String.format(
-                        "Class Average  : %.2f%%",
-                        totalPercentage / students.size()));
-
-                w.newLine();
-
-                w.write("Passed Students: " + passed);
-                w.newLine();
-
-                w.write("Failed Students: " + failed);
-                w.newLine();
-
-                w.write(String.format(
-                        "Topper         : %s (%.2f%%)",
-                        topper.name, topper.percentage));
-
-                w.newLine();
-
+                writer.write(String.format(Locale.US, "Class Average  : %.2f%%", total / students.size()));
+                writer.newLine();
+                writer.write("Passed         : " + passed);
+                writer.newLine();
+                writer.write("Failed         : " + (students.size() - passed));
+                writer.newLine();
+                writer.write("Topper         : " + ranked.get(0).getName());
+                writer.newLine();
             } else {
-                w.write("No valid student records found.");
-                w.newLine();
+                writer.write("No valid student records found.");
+                writer.newLine();
             }
 
-            w.write("\n         GRADE SUMMARY");
-            w.newLine();
+            writer.newLine();
+            writer.write("--------------- GRADE SUMMARY ---------------");
+            writer.newLine();
 
-            for (String g : gradeCount.keySet()) {
-
-                w.write(String.format(
-                        "Grade %-3s : %d students",
-                        g, gradeCount.get(g)));
-
-                w.newLine();
+            for (String grade : grades.keySet()) {
+                writer.write(grade + " : " + grades.get(grade) + " students");
+                writer.newLine();
             }
-            w.newLine();
 
-            w.write("Processed Records: " + students.size());
+            if (!errors.isEmpty()) {
+                writer.newLine();
+                writer.write("--------------- INVALID RECORDS ---------------");
+                writer.newLine();
 
-            System.out.println("Report generated successfully!");
-            System.out.println("Location: " + output.toAbsolutePath());
+                for (String error : errors) {
+                    writer.write(error);
+                    writer.newLine();
+                }
+            }
+        }
+    }
 
-        } catch (IOException ex) {
+    public static void main(String[] args) {
+        Path input = Path.of("students.txt");
+        Path output = Path.of("report.txt");
+        List<String> errors = new ArrayList<>();
 
-            System.out.println(
-                    "File error: " + ex.getMessage()
-                            + "; ensure students.txt exists.");
+        if (!Files.exists(input)) {
+            System.out.println("students.txt not found. Please add the input file.");
+            return;
+        }
+
+        try {
+            List<Student> students = readStudents(input, errors);
+            generateReport(students, errors, output);
+
+            System.out.println("Report generated!");
+            System.out.println("Students processed: " + students.size());
+            System.out.println("Invalid records: " + errors.size());
+            System.out.println("Saved at: " + output.toAbsolutePath());
+
+        } catch (IOException e) {
+            System.out.println("Unable to process the files. Please check the file location.");
         }
     }
 }
